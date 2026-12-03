@@ -87,6 +87,13 @@ REJECTED = {
     "EN3587",  # a quarry and pasture, not the fort
     "SC0885",  # a minor road
     "SC2837",  # Yesnaby sea cliffs
+    "EN0037",  # Wapley Hill from a hay field
+    "EN0063",  # relay masts, a wild camp, and quarries
+    "EN0092",  # a tree, a farm, and cottages
+    "EN3747",  # flints, a waymark, and trees
+    "SC0176",  # the lighthouse and the sea
+    "SC0189",  # the Agnew monument and views from the tor
+    "SC1433",  # the hill from a distance, and a trig point
 }
 # A reviewed file that does not show the fort. The next candidate is used.
 WRONG_SUBJECT = {
@@ -147,6 +154,79 @@ WRONG_SUBJECT = {
     "File:Shooting range, Castlelaw Hill - geograph.org.uk - 6642653.jpg",
     "File:The settlement, Castlelaw - geograph.org.uk - 5892642.jpg",
     "File:View from Castlelaw - geograph.org.uk - 5551774.jpg",
+    # Promoted forts whose picture is a view, a farm, or something else.
+    "File:The Wall - geograph.org.uk - 423485.jpg",
+    "File:The Wall (Farm) - geograph.org.uk - 999375.jpg",
+    "File:Wapley Hill - geograph.org.uk - 62890.jpg",
+    "File:Wild camp on Clee Burf. - geograph.org.uk - 1977424.jpg",
+    "File:NATS Relay Station on Clee Burf - geograph.org.uk - 1283305.jpg",
+    "File:View south-east from Clee Burf - geograph.org.uk - 867519.jpg",
+    "File:A collapsed bell pit on Clee Burf - geograph.org.uk - 867529.jpg",
+    "File:Relay station on Clee Burf - geograph.org.uk - 867512.jpg",
+    "File:Clee Burf quarry - geograph.org.uk - 2264962.jpg",
+    "File:Navigational Relay Station, Clee Burf, Brown Clee. - geograph.org.uk - 133762.jpg",
+    "File:Old quarry on Clee Burf - geograph.org.uk - 1283605.jpg",
+    "File:Quarry waste, Clee Burf - geograph.org.uk - 2264944.jpg",
+    "File:Quarry waste, Clee Burf - geograph.org.uk - 2264947.jpg",
+    "File:Road, Clee Burf - geograph.org.uk - 2264955.jpg",
+    "File:Blewburton Hill - geograph.org.uk - 80312.jpg",
+    "File:Blewburton Hill 02.jpg",
+    "File:Blewburton Hill 03.jpg",
+    "File:Blewburton Hill 04.jpg",
+    "File:Blewburton Hill 05.jpg",
+    "File:Blewburton Hill 06.jpg",
+    "File:Blewburton Hill 07.jpg",
+    "File:Blewburton Hill 08.jpg",
+    "File:Blewburton Hill 09.jpg",
+    "File:Blewburton Hill 10.jpg",
+    "File:Blewburton Hill 16.jpg",
+    "File:Blewburton Hill 17.jpg",
+    "File:Blewburton Hill 29.jpg",
+    "File:Blewburton Hill 35.jpg",
+    "File:Blewburton Hill 50.jpg",
+    "File:Blewburton Hill 44.jpg",
+    "File:Blewburton Hill 55.jpg",
+    "File:Blewburton Hill 57.jpg",
+    "File:Blewburton Hill - geograph.org.uk - 721208.jpg",
+    "File:Blewburton Hill - geograph.org.uk - 721198.jpg",
+    "File:Side of Blewburton Hill - geograph.org.uk - 1766234.jpg",
+    "File:Clifford's Hill from Rybury Camp - geograph.org.uk - 185592.jpg",
+    "File:Humbleton Hill from the east side - geograph.org.uk - 1509255.jpg",
+    "File:Humbleton Hill, summit cairn - geograph.org.uk - 1426448.jpg",
+    "File:Boulders on summit of Humbleton Hill - geograph.org.uk - 1509135.jpg",
+    "File:Wooler viewed from Humbleton Hill - geograph.org.uk - 1426483.jpg",
+    "File:Cleugh south of Humbleton Hill - geograph.org.uk - 1509101.jpg",
+    "File:Cleugh south of Humbleton Hill - geograph.org.uk - 1509106.jpg",
+    "File:Deep cleugh on south side of Humbleton Hill - geograph.org.uk - 1509094.jpg",
+    "File:Humbleton Hill from the south - geograph.org.uk - 1509082.jpg",
+    "File:Moorland south-west of Humbleton Hill - geograph.org.uk - 1509063.jpg",
+    "File:Path on Humbleton Hill - geograph.org.uk - 1509238.jpg",
+    "File:Path up Humbleton Hill from the west - geograph.org.uk - 1426465.jpg",
+    "File:Goose Hill camp - geograph.org.uk - 9286.jpg",
+    "File:Burnt Flint from Goosehill Camp.jpg",
+    "File:Goosehill Camp, Bow Hill.jpg",
+    "File:Goosehill Camp worked flint.jpg",
+    "File:Archaeological stratigraphy at Goosehill Camp.jpg",
+    "File:Goosehill Camp - geograph.org.uk - 1890744.jpg",
+    "File:Crammag Head Fort.jpg",
+    "File:View north from Crammag Head - geograph.org.uk - 1867768.jpg",
+    "File:New lighthouse at Crammag Head geograph - 1867781.jpg",
+    "File:Lighthouse constructors graffiti - geograph.org.uk - 1867851.jpg",
+    "File:Tor of Craigoch, The Rhins - geograph.org.uk - 594093.jpg",
+    "File:View NW from Tor of Craigoch - geograph.org.uk - 2941756.jpg",
+    "File:Agnew Monument on Tor of Craigoch - geograph.org.uk - 2941744.jpg",
+    "File:Agnew Monument on Tor of Craigoch - geograph.org.uk - 2941765.jpg",
+    "File:Tor of Craigoch - geograph.org.uk - 3348074.jpg",
+    "File:Agnew Monument and hill fort - geograph.org.uk - 862618.jpg",
+    "File:Inscribed stone beneath Tor of Craigogh - geograph.org.uk - 862605.jpg",
+    "File:Duncarnock Hill Fort - geograph.org.uk - 458947.jpg",
+    "File:Outcrops on Duncarnock - geograph.org.uk - 6419460.jpg",
+    "File:Wall, Duncarnock - geograph.org.uk - 6877536.jpg",
+    "File:Tree on the lower slopes of Duncarnock - geograph.org.uk - 6419492.jpg",
+    "File:Trig pillar and fort, Duncarnock - geograph.org.uk - 3262542.jpg",
+    "File:Rough grazing below Duncarnock - geograph.org.uk - 6877531.jpg",
+    "File:Trig point on Duncarnock - geograph.org.uk - 6419453.jpg",
+    "File:Duncarnock trig point - geograph.org.uk - 1190366.jpg",
 }
 CONTAINERS = {
     "skye", "mull", "mainland", "islay", "jura", "arran", "orkney", "shetland",

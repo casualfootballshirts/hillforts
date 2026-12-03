@@ -16,6 +16,23 @@
     "narrowWidth": 320,
     "narrowHeight": 240
   },
+  "en0011-credenhill-camp": {
+    "id": "EN0011",
+    "source": "commons",
+    "page": "https://commons.wikimedia.org/wiki/File:Hill_fort_on_Credenhill_-_geograph.org.uk_-_2228126.jpg",
+    "file": "https://upload.wikimedia.org/wikipedia/commons/0/0a/Hill_fort_on_Credenhill_-_geograph.org.uk_-_2228126.jpg",
+    "author": "Philip Halling",
+    "licence": "CC BY-SA 2.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by-sa/2.0/",
+    "via": "Wikimedia Commons",
+    "title": "Hill fort on Credenhill",
+    "match": "token",
+    "metres": 27,
+    "wideWidth": 1024,
+    "wideHeight": 681,
+    "narrowWidth": 600,
+    "narrowHeight": 399
+  },
   "en0012-croft-ambrey": {
     "id": "EN0012",
     "source": "wikidata",
@@ -339,6 +356,23 @@
     "narrowWidth": 600,
     "narrowHeight": 450
   },
+  "en0125-croglam-castle": {
+    "id": "EN0125",
+    "source": "commons",
+    "page": "https://commons.wikimedia.org/wiki/File:Croglam_Castle_(geograph_1961805).jpg",
+    "file": "https://upload.wikimedia.org/wikipedia/commons/a/a3/Croglam_Castle_%28geograph_1961805%29.jpg",
+    "author": "David Brown",
+    "licence": "CC BY-SA 2.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by-sa/2.0/",
+    "via": "Wikimedia Commons",
+    "title": "Croglam Castle",
+    "match": "name",
+    "metres": 30,
+    "wideWidth": 640,
+    "wideHeight": 480,
+    "narrowWidth": 320,
+    "narrowHeight": 240
+  },
   "en0135-tadmarton-camp": {
     "id": "EN0135",
     "source": "wikidata",
@@ -402,6 +436,23 @@
     "title": "Site of Boze Down Camp 03",
     "match": "p18",
     "metres": null,
+    "wideWidth": 1200,
+    "wideHeight": 900,
+    "narrowWidth": 600,
+    "narrowHeight": 450
+  },
+  "en0140-blewburton-hill": {
+    "id": "EN0140",
+    "source": "commons",
+    "page": "https://commons.wikimedia.org/wiki/File:Blewburton_Hill_47.jpg",
+    "file": "https://upload.wikimedia.org/wikipedia/commons/1/1d/Blewburton_Hill_47.jpg",
+    "author": "Simon Burchell",
+    "licence": "CC BY-SA 4.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "via": "Wikimedia Commons",
+    "title": "Blewburton Hill 47",
+    "match": "name",
+    "metres": 110,
     "wideWidth": 1200,
     "wideHeight": 900,
     "narrowWidth": 600,
@@ -764,6 +815,23 @@
     "narrowWidth": 320,
     "narrowHeight": 240
   },
+  "en0397-rybury-camp": {
+    "id": "EN0397",
+    "source": "commons",
+    "page": "https://commons.wikimedia.org/wiki/File:Rybury_Camp_from_Cliffords_Hill_-_geograph.org.uk_-_3876134.jpg",
+    "file": "https://upload.wikimedia.org/wikipedia/commons/9/99/Rybury_Camp_from_Cliffords_Hill_-_geograph.org.uk_-_3876134.jpg",
+    "author": "Gillie Rhodes",
+    "licence": "CC BY-SA 2.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by-sa/2.0/",
+    "via": "Wikimedia Commons",
+    "title": "Rybury Camp from Cliffords Hill",
+    "match": "name",
+    "metres": 290,
+    "wideWidth": 1200,
+    "wideHeight": 900,
+    "narrowWidth": 600,
+    "narrowHeight": 450
+  },
   "en0398-oliver-s-castle": {
     "id": "EN0398",
     "source": "commons",
@@ -1103,6 +1171,23 @@
     "wideHeight": 900,
     "narrowWidth": 600,
     "narrowHeight": 450
+  },
+  "en0478-humbleton-hill-camp": {
+    "id": "EN0478",
+    "source": "commons",
+    "page": "https://commons.wikimedia.org/wiki/File:Humbleton_Hill,_remains_of_the_fort_wall_-_geograph.org.uk_-_1426456.jpg",
+    "file": "https://upload.wikimedia.org/wikipedia/commons/f/f0/Humbleton_Hill%2C_remains_of_the_fort_wall_-_geograph.org.uk_-_1426456.jpg",
+    "author": "Stephen Craven",
+    "licence": "CC BY-SA 2.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by-sa/2.0/",
+    "via": "Wikimedia Commons",
+    "title": "Humbleton Hill, remains of the fort wall",
+    "match": "token",
+    "metres": 48,
+    "wideWidth": 640,
+    "wideHeight": 480,
+    "narrowWidth": 320,
+    "narrowHeight": 240
   },
   "en0548-witchy-neuk": {
     "id": "EN0548",
@@ -1749,6 +1834,23 @@
     "wideHeight": 508,
     "narrowWidth": 600,
     "narrowHeight": 254
+  },
+  "en3352-hembury-payhembury": {
+    "id": "EN3352",
+    "source": "wikidata",
+    "page": "https://commons.wikimedia.org/wiki/File:Payhembury,_Hembury_hillfort_-_geograph.org.uk_-_47183.jpg",
+    "file": "https://upload.wikimedia.org/wikipedia/commons/7/7d/Payhembury%2C_Hembury_hillfort_-_geograph.org.uk_-_47183.jpg",
+    "author": "Martin Bodman",
+    "licence": "CC BY-SA 2.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by-sa/2.0/",
+    "via": "Wikimedia Commons",
+    "title": "Payhembury, Hembury hillfort",
+    "match": "name",
+    "metres": null,
+    "wideWidth": 640,
+    "wideHeight": 423,
+    "narrowWidth": 320,
+    "narrowHeight": 212
   },
   "en3359-shoulsbury-castle": {
     "id": "EN3359",
@@ -2923,6 +3025,23 @@
     "narrowWidth": 320,
     "narrowHeight": 230
   },
+  "sc2165-colonsay-dun-eibhinn": {
+    "id": "SC2165",
+    "source": "wikidata",
+    "page": "https://commons.wikimedia.org/wiki/File:D%C3%B9n_Eibhinn_2.jpg",
+    "file": "https://upload.wikimedia.org/wikipedia/commons/5/50/D%C3%B9n_Eibhinn_2.jpg",
+    "author": "John McAfee",
+    "licence": "CC BY-SA 3.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "via": "Wikimedia Commons",
+    "title": "Dùn Eibhinn 2",
+    "match": "p18",
+    "metres": null,
+    "wideWidth": 1200,
+    "wideHeight": 900,
+    "narrowWidth": 600,
+    "narrowHeight": 450
+  },
   "sc2466-dunadd": {
     "id": "SC2466",
     "source": "wikidata",
@@ -3908,6 +4027,23 @@
     "wideHeight": 900,
     "narrowWidth": 600,
     "narrowHeight": 450
+  },
+  "wa1545-twmbarlwm": {
+    "id": "WA1545",
+    "source": "wikidata",
+    "page": "https://commons.wikimedia.org/wiki/File:Twmbarlwm_Hill_Fort_-_geograph.org.uk_-_88185.jpg",
+    "file": "https://upload.wikimedia.org/wikipedia/commons/0/08/Twmbarlwm_Hill_Fort_-_geograph.org.uk_-_88185.jpg",
+    "author": "John Thorn",
+    "licence": "CC BY-SA 2.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by-sa/2.0/",
+    "via": "Wikimedia Commons",
+    "title": "Twmbarlwm Hill Fort",
+    "match": "name",
+    "metres": 504,
+    "wideWidth": 640,
+    "wideHeight": 480,
+    "narrowWidth": 320,
+    "narrowHeight": 240
   },
   "wa1681-garn-boduan": {
     "id": "WA1681",
