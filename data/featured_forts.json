@@ -78,6 +78,29 @@
       "query": "castle knowe",
       "ids": ["SC0885"],
       "note": "Castle Knowe, Johnstone, Dumfries & Galloway. SC3712 is another Castle Knowe, in Glencorse."
+    },
+    {"query": "wall camp shropshire", "ids": ["EN0092"]},
+    {"query": "croglam castle", "ids": ["EN0125"]},
+    {"query": "twmbarlwm hill fort", "ids": ["WA1545"]},
+    {
+      "query": "humbleton hill",
+      "ids": ["EN0478"],
+      "note": "Humbleton Hill Camp, Akeld, Northumberland. Burnt Humbleton and Green Humbleton are different forts."
+    },
+    {"query": "credenhill camp", "ids": ["EN0011"]},
+    {"query": "duncarnock fort", "ids": ["SC1433"]},
+    {"query": "blewburton hill", "ids": ["EN0140"]},
+    {"query": "wapley hill fort", "ids": ["EN0037"]},
+    {"query": "goosehill camp", "ids": ["EN3747"]},
+    {"query": "dùn eibhinn", "ids": ["SC2165"]},
+    {"query": "tor of craigoch", "ids": ["SC0189"]},
+    {"query": "clee burf", "ids": ["EN0063"]},
+    {"query": "rybury camp", "ids": ["EN0397"]},
+    {"query": "crammag head", "ids": ["SC0176"]},
+    {
+      "query": "hembury hillfort",
+      "ids": ["EN3352"],
+      "note": "Hembury, Payhembury. EN3349 Hembury Castle, West Buckfastleigh is a different fort."
     }
   ]
 }

@@ -56,6 +56,21 @@ PROMOTED_CODES = (
     "EN3587",  # Chalbury
     "SC3710",  # Castle Law, Glencorse
     "SC0885",  # Castle Knowe
+    "EN0092",  # Wall Camp, Kynnersley
+    "EN0125",  # Croglam Castle
+    "WA1545",  # Twmbarlwm
+    "EN0478",  # Humbleton Hill Camp
+    "EN0011",  # Credenhill Camp
+    "SC1433",  # Duncarnock
+    "EN0140",  # Blewburton Hill
+    "EN0037",  # Wapley Camp
+    "EN3747",  # Goosehill Camp
+    "SC2165",  # Colonsay, Dun Eibhinn
+    "SC0189",  # Tor of Craigoch
+    "EN0063",  # Clee Burf
+    "EN0397",  # Rybury Camp
+    "SC0176",  # Crammag Head
+    "EN3352",  # Hembury, Payhembury
 )
 
 # Link text where the Atlas name is shared, or is one of several forts
