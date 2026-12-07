@@ -17,6 +17,7 @@ DATA = ROOT / "data" / "sites.json"
 ACCESS = ROOT / "data" / "access.json"
 PHOTOS = ROOT / "data" / "photos.json"
 FEATURED = ROOT / "data" / "featured_forts.json"
+TITLE_META = ROOT / "data" / "title_meta.json"
 DIST = ROOT / "dist"
 BASE = "https://hillfortsmap.co.uk"
 GA_MEASUREMENT_ID = "G-3QGXKPZ9XK"
@@ -27,6 +28,32 @@ INFO_PAGES = ("about", "privacy", "cookies", "terms")
 HOME_TITLE = "Map of Hillforts in Britain and Ireland"
 PINNED_COUNTY_SLUG = "dorset"
 PINNED_FORT_SLUG = "en3598-maiden-castle-winterborne-st-martin"
+TITLE_BRAND = " | Hillforts Map"
+# Title forms that are not Atlas alternative names. Walbury Hill is used in
+# the title only. The meta description does not call it an alias.
+APPROVED_TITLE_ALIASES = {
+    "EN0097": "Walbury Hill",
+}
+TITLE_META_KEYS = {
+    "alias",
+    "aliasIn",
+    "aliasOf",
+    "aliasStyle",
+    "also",
+    "alsoAll",
+    "mentionAliases",
+    "titleLead",
+    "place",
+    "country",
+    "morph",
+    "types",
+    "topo",
+    "enclosed",
+    "altitude",
+    "ramparts",
+    "aspect",
+    "parking",
+}
 # Homepage county hubs. Counts follow where the best-to-visit lists are
 # deepest, and still leave a link into every nation.
 HIGHLIGHT_COUNTY_SLOTS = {
@@ -978,7 +1005,287 @@ def render_photo(site, photo) -> str:
     )
 
 
-def site_page(site, access, neighbors, photo=None, indexed_extra=None, labels=None) -> str:
+def default_title(site) -> str:
+    return f"{site['name']}, {site.get('county')}{TITLE_BRAND}"
+
+
+def default_description(site) -> str:
+    description = (
+        f"Atlas of Hillforts record {site['code']}, {site['name']}, "
+        f"{site.get('county')}, {site.get('country')}."
+    )
+    if site.get("index"):
+        description = visitor_copy(site)[0]
+        if len(description) > 180:
+            description = description[:177].rstrip() + "..."
+    return description
+
+
+def _alts(site) -> list:
+    return [item for item in (site.get("alt") or []) if isinstance(item, str) and item]
+
+
+def load_title_meta() -> dict:
+    """Atlas-code overrides for the title and meta description.
+
+    The file chooses which structured fact or alias to surface. Wording is
+    assembled here from the site record and the access cache. Notes are not
+    a permitted key, and nothing in the file is printed on its own.
+    """
+    if not TITLE_META.is_file():
+        raise SystemExit("data/title_meta.json is missing")
+    payload = json.loads(TITLE_META.read_text(encoding="utf-8"))
+    if not isinstance(payload, dict) or not payload:
+        raise SystemExit("data/title_meta.json needs a map of Atlas codes")
+    for code, spec in payload.items():
+        if not isinstance(code, str) or not isinstance(spec, dict):
+            raise SystemExit(f"title meta {code!r} must be an object")
+        unknown = sorted(set(spec) - TITLE_META_KEYS)
+        if unknown:
+            raise SystemExit(f"{code} has unknown title meta keys: {', '.join(unknown)}")
+    return payload
+
+
+def _check_alias(site, spec) -> None:
+    alias = spec.get("alias")
+    alias_in = spec.get("aliasIn")
+    if bool(alias) != bool(alias_in):
+        raise SystemExit(f"{site['code']} alias and aliasIn must be set together")
+    if spec.get("aliasOf") and alias_in != "alt-form":
+        raise SystemExit(f"{site['code']} aliasOf is only for an alt-form")
+    if spec.get("aliasStyle") not in (None, "paren"):
+        raise SystemExit(f"{site['code']} aliasStyle must be paren")
+    if spec.get("aliasStyle") == "paren" and (spec.get("also") or spec.get("alsoAll")):
+        raise SystemExit(f"{site['code']} paren title form cannot also list aliases in the opening")
+    if spec.get("mentionAliases") and (spec.get("also") or spec.get("alsoAll") or spec.get("aliasStyle") == "paren"):
+        raise SystemExit(f"{site['code']} mentionAliases already lists the alternative names")
+    alts = _alts(site)
+    if not alias:
+        return
+    if alias_in == "alt":
+        if alias not in alts:
+            raise SystemExit(f"{site['code']} alias {alias!r} is not an Atlas alternative name")
+    elif alias_in == "alt-form":
+        source = spec.get("aliasOf") or ""
+        if source not in alts or not source.startswith(alias + " "):
+            raise SystemExit(f"{site['code']} alias {alias!r} is not a form of an Atlas alternative name")
+    elif alias_in == "name":
+        folded = " ".join(site["name"].replace("-", " ").split()).lower()
+        form = " ".join(str(alias).replace("-", " ").split()).lower()
+        if not form or form not in folded:
+            raise SystemExit(f"{site['code']} alias {alias!r} is not a form of the Atlas name")
+    elif alias_in == "approved":
+        if APPROVED_TITLE_ALIASES.get(site["code"]) != alias:
+            raise SystemExit(f"{site['code']} alias {alias!r} is not an approved title form")
+    else:
+        raise SystemExit(f"{site['code']} unknown aliasIn {alias_in!r}")
+    also = spec.get("also")
+    if also is not None and also not in alts:
+        raise SystemExit(f"{site['code']} also-name {also!r} is not an Atlas alternative name")
+
+
+def seo_title(site, spec) -> str:
+    if spec.get("titleLead") and (spec.get("place") or spec.get("alias")):
+        raise SystemExit(f"{site['code']} title lead cannot be combined with a place or alias")
+    if spec.get("place") and spec.get("alias"):
+        raise SystemExit(f"{site['code']} title cannot take both a place and an alias")
+    county = site.get("county") or ""
+    if not county:
+        raise SystemExit(f"{site['code']} has no county for the title")
+    if spec.get("titleLead"):
+        head = f"{spec['titleLead']}, {county}"
+    elif spec.get("place"):
+        head = f"{site['name']}, {spec['place']}, {county}"
+    elif spec.get("alias"):
+        head = f"{site['name']} ({spec['alias']}), {county}"
+    else:
+        head = f"{site['name']}, {county}"
+    if "|" in head:
+        raise SystemExit(f"{site['code']} title head must leave the brand suffix to the builder")
+    return head + TITLE_BRAND
+
+
+def _subject(site, spec) -> str:
+    name = site["name"]
+    if spec.get("mentionAliases"):
+        return name
+    if spec.get("aliasStyle") == "paren":
+        return f"{name} ({spec['alias']})"
+    if spec.get("alsoAll"):
+        also_items = _alts(site)
+        if not also_items:
+            raise SystemExit(f"{site['code']} has no alternative names to list")
+    elif spec.get("also"):
+        also_items = [spec["also"]]
+    elif spec.get("alias") and spec.get("aliasIn") == "alt":
+        also_items = [spec["alias"]]
+    else:
+        also_items = []
+    if also_items:
+        return f"{name}, also {join_and(also_items)},"
+    return name
+
+
+def _kind_phrase(site, spec) -> str:
+    type_labels = labels(site.get("types"), TYPE_LABELS)
+    mode = spec.get("types") or "all"
+    if not type_labels:
+        kind = "hillfort"
+    elif mode == "first":
+        kind = type_labels[0]
+    elif mode == "all":
+        kind = join_and(type_labels)
+    else:
+        raise SystemExit(f"{site['code']} unknown types mode {mode!r}")
+    if not spec.get("morph"):
+        return kind
+    morphs = [label for label in labels(site.get("morph"), MORPH_LABELS) if label != "unknown"]
+    if len(morphs) != 1:
+        raise SystemExit(f"{site['code']} meta morphology needs exactly one rampart form")
+    return f"{morphs[0]} {kind}"
+
+
+def _topo_phrase(site, spec) -> str:
+    wanted = spec.get("topo")
+    if not wanted:
+        return ""
+    recorded = site.get("topo") or []
+    if wanted is True:
+        chosen = list(recorded)
+    elif isinstance(wanted, list):
+        missing = [code for code in wanted if code not in recorded]
+        if missing:
+            raise SystemExit(f"{site['code']} topographic code {missing[0]} is not on the record")
+        chosen = list(wanted)
+    else:
+        raise SystemExit(f"{site['code']} topo must be true or a list of codes")
+    if not chosen:
+        raise SystemExit(f"{site['code']} has no topographic position to mention")
+    places = []
+    for code in chosen:
+        label = TOPO_LABELS.get(code)
+        if not label:
+            raise SystemExit(f"{site['code']} unknown topographic code {code}")
+        places.append("lowland" if code == "lowland" else article(label))
+    if chosen == ["lowland"]:
+        return "in a lowland setting"
+    return "on " + join_and(places)
+
+
+def _where_phrase(site, spec) -> str:
+    parts = []
+    parish = site.get("parish") or ""
+    county = site.get("county") or ""
+    if parish and parish != county:
+        parts.append(parish)
+    if county:
+        parts.append(county)
+    if spec.get("country"):
+        country = site.get("country") or ""
+        if not country:
+            raise SystemExit(f"{site['code']} has no country")
+        parts.append(country)
+    if not parts:
+        raise SystemExit(f"{site['code']} has no place for the meta description")
+    return ", ".join(parts)
+
+
+def seo_description(site, spec, access_record) -> str:
+    """Meta description from structured fields, aliases, and cached access."""
+    if "extant" not in (site.get("condition") or []):
+        raise SystemExit(f"{site['code']} meta copy expects the extant condition flag")
+    sentence = f"{_subject(site, spec)} is an extant {_kind_phrase(site, spec)}"
+    topo = _topo_phrase(site, spec)
+    if topo:
+        sentence += f" {topo}"
+    sentence += f" in {_where_phrase(site, spec)}"
+    enclosed = bool(spec.get("enclosed"))
+    altitude = bool(spec.get("altitude"))
+    if enclosed and site.get("enclosed") is None:
+        raise SystemExit(f"{site['code']} has no enclosed area")
+    if altitude and site.get("altitude") is None:
+        raise SystemExit(f"{site['code']} has no altitude")
+    if enclosed and altitude:
+        sentence += (
+            f", enclosing {format_number(site['enclosed'])} hectares"
+            f" at {format_number(site['altitude'])} m"
+        )
+    elif enclosed:
+        sentence += f", enclosing {format_number(site['enclosed'])} hectares"
+    elif altitude:
+        sentence += f", at {format_number(site['altitude'])} m"
+    if spec.get("ramparts"):
+        count = site.get("ramparts")
+        if isinstance(count, float) and not count.is_integer():
+            raise SystemExit(f"{site['code']} rampart count is not a whole number")
+        if not isinstance(count, (int, float)):
+            raise SystemExit(f"{site['code']} has no rampart count")
+        count = int(count)
+        word = "rampart" if count == 1 else "ramparts"
+        number = {1: "one", 2: "two", 3: "three", 4: "four"}.get(count, str(count))
+        sentence += f", with {number} {word}"
+    if spec.get("aspect"):
+        directions = [
+            ASPECT_LABELS[code]
+            for code in site.get("aspect") or []
+            if code != "level" and code in ASPECT_LABELS
+        ]
+        if not directions:
+            raise SystemExit(f"{site['code']} has no facing to put in the meta description")
+        sentence += f", facing {join_and(directions)}"
+    sentence += "."
+    if spec.get("mentionAliases"):
+        alts = _alts(site)
+        if not alts:
+            raise SystemExit(f"{site['code']} has no alternative names to mention")
+        sentence += " Other names on the record: " + join_and(alts) + "."
+    if spec.get("parking"):
+        parks = (access_record or {}).get("parking") or []
+        if not parks:
+            raise SystemExit(f"{site['code']} has no car park to put in the meta description")
+        nearest = parks[0]
+        bearing = compass(site["lat"], site["lon"], nearest["lat"], nearest["lon"])
+        distance = travel_distance(nearest["metres"])
+        sentence += f" Nearest car park: {distance} to the {bearing}."
+    return sentence
+
+
+def validate_title_meta(sites, access, specs=None) -> dict:
+    specs = load_title_meta() if specs is None else specs
+    by_code = {site["code"]: site for site in sites}
+    for code, spec in specs.items():
+        site = by_code.get(code)
+        if site is None:
+            raise SystemExit(f"title meta {code} is not an Atlas code")
+        _check_alias(site, spec)
+        if spec.get("place") and spec["place"] != site.get("parish"):
+            raise SystemExit(f"{code} place {spec['place']!r} is not the Atlas parish")
+        if spec.get("titleLead") and spec["titleLead"] != f"{site['name']} Hillfort":
+            raise SystemExit(f"{code} title lead must be the Atlas name plus Hillfort")
+        if spec.get("alsoAll") and not _alts(site):
+            raise SystemExit(f"{code} alsoAll needs alternative names")
+        title = seo_title(site, spec)
+        description = seo_description(site, spec, access.get(site["slug"]))
+        if len(title) > 70:
+            raise SystemExit(f"{code} title is {len(title)} characters: {title}")
+        if not 100 <= len(description) <= 165:
+            raise SystemExit(f"{code} description is {len(description)} characters: {description}")
+        if code == "EN0005" and not 140 <= len(description) <= 155:
+            raise SystemExit(f"{code} description is {len(description)} characters; expected 140–155")
+        if code == "EN0097" and "Walbury Hill" in description:
+            raise SystemExit("Walbury Hill stays in the title only")
+        lowered = description.lower()
+        if "macbeth" in lowered and "Macbeth's Castle" not in description:
+            raise SystemExit(f"{code} mentions Macbeth beyond the Atlas alias")
+        for banned in ("shakespeare", "birnam"):
+            if banned in lowered:
+                raise SystemExit(f"{code} meta description adds lore: {banned}")
+        if title == default_title(site) and description == default_description(site):
+            raise SystemExit(f"{code} title meta does not change the title or description")
+    return specs
+
+
+def site_page(site, access, neighbors, photo=None, indexed_extra=None, labels=None, title_meta=None) -> str:
     indexed = bool(site.get("index"))
     robots = "index,follow" if indexed else "noindex,follow"
     crumbs = (
@@ -988,13 +1295,10 @@ def site_page(site, access, neighbors, photo=None, indexed_extra=None, labels=No
         f'{esc(site["name"])}</p>'
     )
     lede = ""
-    description = f"Atlas of Hillforts record {site['code']}, {site['name']}, {site.get('county')}, {site.get('country')}."
+    description = default_description(site)
     if indexed:
         paragraphs = visitor_copy(site)
         lede = '<div class="lede">' + "".join(f"<p>{esc(paragraph)}</p>" for paragraph in paragraphs) + "</div>"
-        description = paragraphs[0]
-        if len(description) > 180:
-            description = description[:177].rstrip() + "..."
     photo_html = ""
     og_image = None
     og_alt = None
@@ -1034,7 +1338,11 @@ def site_page(site, access, neighbors, photo=None, indexed_extra=None, labels=No
 </aside>
 </div>
 </div>"""
-    title = f"{site['name']}, {site.get('county')} | Hillforts Map"
+    title = default_title(site)
+    spec = (title_meta or {}).get(site["code"])
+    if spec:
+        title = seo_title(site, spec)
+        description = seo_description(site, spec, access)
     return shell(
         title,
         description,
@@ -1315,6 +1623,10 @@ def main():
     import hub_copy
 
     sites = json.loads(DATA.read_text(encoding="utf-8"))
+    if not ACCESS.exists():
+        raise SystemExit("data/access.json is missing. Run scripts/fetch_osm_access.py once and commit it.")
+    access = json.loads(ACCESS.read_text(encoding="utf-8"))
+    title_meta = validate_title_meta(sites, access)
     if DIST.exists():
         shutil.rmtree(DIST)
     DIST.mkdir(parents=True)
@@ -1333,9 +1645,6 @@ def main():
         })
         bucket["sites"].append(site)
 
-    if not ACCESS.exists():
-        raise SystemExit("data/access.json is missing. Run scripts/fetch_osm_access.py once and commit it.")
-    access = json.loads(ACCESS.read_text(encoding="utf-8"))
     photos = {}
     if PHOTOS.exists():
         photos = json.loads(PHOTOS.read_text(encoding="utf-8"))
@@ -1369,6 +1678,7 @@ def main():
                 photo,
                 indexed_extra.get(site["slug"]),
                 labels,
+                title_meta,
             ),
         )
 
@@ -1526,6 +1836,7 @@ def main():
     indexed = sum(1 for site in sites if site.get("index"))
     linked = sum(1 for site in featured if site.get("index"))
     print(f"Built {len(sites)} site pages, {len(counties)} counties, {indexed} indexed sites")
+    print(f"Title and meta overrides: {len(title_meta)}")
     print(f"Featured matches: {len(featured)} ({linked} indexed, {len(featured) - linked} not indexed)")
     print(f"Sitemap URLs: {len(urls)}")
 

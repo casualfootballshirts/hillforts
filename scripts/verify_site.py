@@ -692,6 +692,171 @@ def check_promoted(sites, sitemap):
     return errors
 
 
+EXPECTED_TITLES = {
+    "EN0005": "British Camp (Herefordshire Beacon), Herefordshire | Hillforts Map",
+    "SC3062": "Dunsinane Hill (Dunsinnan), Perth & Kinross | Hillforts Map",
+    "EN0090": "The Wrekin Hillfort, Shropshire | Hillforts Map",
+    "EN0097": "Walbury Camp (Walbury Hill), West Berkshire | Hillforts Map",
+    "EN0149": "Bladon Camp (Round Castle), Oxfordshire | Hillforts Map",
+    "EN3829": "Toothill Camp (Toot Hill), Hampshire | Hillforts Map",
+    "EN3605": "Rowlsbury Camp (Rawlsbury), Dorset | Hillforts Map",
+    "WA1177": "Dinas Melin-y-Wig (Melin y Wig), Denbighshire | Hillforts Map",
+    "EN0153": "Knollbury Camp, Chadlington, Oxfordshire | Hillforts Map",
+    "EN0405": "Figsbury Ring, Wiltshire | Hillforts Map",
+}
+
+DESCRIPTION_BITS = {
+    "EN0005": ("Herefordshire Beacon", "Colwall", "14.7 hectares", "338 m"),
+    "SC3062": ("Dunsinnan", "Dunsinan Hill", "Macbeth's Castle", "Collace"),
+    "EN0090": ("bivallate", "Little Wenlock", "8 hectares", "407 m", "hilltop"),
+    "EN0097": ("Combe", "33 hectares", "295 m", "one rampart"),
+    "EN0149": ("Round Castle", "Bladon", "2.5 hectares"),
+    "EN3829": ("Toot Hill Camp", "1.8 hectares", "76 m"),
+    "EN3605": ("Rawlsbury Rings", "Rawlsbury", "1.6 hectares", "274 m"),
+    "WA1177": ("Melin y Wig", "Betws Gwerfil Goch", "4.8 hectares", "277 m"),
+    "EN0153": ("Chadlington", "1.4 hectares", "167 m", "northwest"),
+    "EN0405": ("Firsdown", "6.4 hectares", "147 m", "320 yards to the east"),
+}
+
+
+def head_fields(text):
+    found = []
+    for pattern in (
+        r"<title>(.*?)</title>",
+        r'<meta name="description" content="(.*?)">',
+        r'<meta property="og:title" content="(.*?)">',
+        r'<meta property="og:description" content="(.*?)">',
+    ):
+        match = re.search(pattern, text)
+        found.append(html.unescape(match.group(1)) if match else None)
+    return found
+
+
+def check_title_meta(sites, sitemap):
+    """Titles and meta descriptions follow data/title_meta.json.
+
+    Other pages keep the default title and description. Indexing, the
+    visible introduction, and the Atlas name in the heading stay as they are.
+    """
+    import build_site
+
+    errors = 0
+    access_path = ROOT / "data" / "access.json"
+    access = json.loads(access_path.read_text(encoding="utf-8")) if access_path.is_file() else {}
+    try:
+        specs = build_site.validate_title_meta(sites, access)
+    except SystemExit as exc:
+        return fail(str(exc))
+    if set(specs) != set(EXPECTED_TITLES):
+        errors += fail(f"title meta codes {sorted(specs)} != {sorted(EXPECTED_TITLES)}")
+    by_code = {site["code"]: site for site in sites}
+    locs = set(re.findall(r"<loc>(.*?)</loc>", sitemap))
+    for code, expected_title in EXPECTED_TITLES.items():
+        site = by_code.get(code)
+        if site is None:
+            errors += fail(f"title meta {code} is not in sites.json")
+            continue
+        spec = specs.get(code) or {}
+        title = build_site.seo_title(site, spec)
+        description = build_site.seo_description(site, spec, access.get(site["slug"]))
+        if title != expected_title:
+            errors += fail(f"{code} title is {title!r}")
+        if len(title) > 70:
+            errors += fail(f"{code} title is {len(title)} characters")
+        if not 100 <= len(description) <= 165:
+            errors += fail(f"{code} description is {len(description)} characters")
+        if code == "EN0005" and not 140 <= len(description) <= 155:
+            errors += fail(f"{code} description is {len(description)} characters; expected 140–155")
+        for bit in DESCRIPTION_BITS[code]:
+            if bit not in description:
+                errors += fail(f"{code} description omits {bit!r}")
+        if code == "EN0097" and "Walbury Hill" in description:
+            errors += fail("Walbury Hill is only in the title")
+        if "Macbeth" in description and "Macbeth's Castle" not in description:
+            errors += fail(f"{code} mentions Macbeth beyond the Atlas alias")
+        page = DIST / "sites" / site["slug"] / "index.html"
+        if not page.is_file():
+            errors += fail(f"{code} page missing")
+            continue
+        text = page.read_text(encoding="utf-8")
+        got_title, got_description, og_title, og_description = head_fields(text)
+        if got_title != title or og_title != title:
+            errors += fail(f"{code} published title is {got_title!r}")
+        if got_description != description or og_description != description:
+            errors += fail(f"{code} published description is {got_description!r}")
+        h1 = re.search(r"<h1>(.*?)</h1>", text)
+        if not h1 or html.unescape(h1.group(1)) != site["name"]:
+            errors += fail(f"{code} heading is not the Atlas name")
+        paragraphs = build_site.visitor_copy(site)
+        lede = '<div class="lede">' + "".join(
+            f"<p>{html.escape(paragraph, quote=True)}</p>" for paragraph in paragraphs
+        ) + "</div>"
+        if lede not in text:
+            errors += fail(f"{code} visitor introduction changed")
+        if 'content="index,follow"' not in text or 'content="noindex' in text:
+            errors += fail(f"{code} robots tag changed")
+        url = f"https://hillfortsmap.co.uk/sites/{site['slug']}/"
+        if f'rel="canonical" href="{url}"' not in text:
+            errors += fail(f"{code} canonical changed")
+        if url not in locs:
+            errors += fail(f"{code} dropped out of the sitemap")
+        for needle in ("Lock &amp; Ralston", "CC BY-SA 4.0"):
+            if needle not in text:
+                errors += fail(f"{code} missing {needle}")
+    if "EN0405" in by_code:
+        site = by_code["EN0405"]
+        text = (DIST / "sites" / site["slug"] / "index.html").read_text(encoding="utf-8")
+        park = (access.get(site["slug"]) or {}).get("parking") or [{}]
+        nearest = park[0]
+        if nearest.get("lat") is None:
+            errors += fail("Figsbury Ring has no cached car park")
+        else:
+            distance = build_site.travel_distance(nearest["metres"])
+            bearing = build_site.compass(site["lat"], site["lon"], nearest["lat"], nearest["lon"])
+            phrase = f"{distance} to the {bearing}"
+            description = build_site.seo_description(site, specs["EN0405"], access.get(site["slug"]))
+            if phrase not in description:
+                errors += fail("Figsbury Ring meta omits the car park distance")
+            if f"Nearest car park: Figsbury Ring, {phrase}." not in text:
+                errors += fail("Figsbury Ring page car park sentence changed")
+    for kind, slug in (("nation", "wales"), ("county", "denbighshire")):
+        folder = "nations" if kind == "nation" else "counties"
+        path = DIST / folder / slug / "index.html"
+        text = path.read_text(encoding="utf-8") if path.is_file() else ""
+        top = text.split('<ul class="site-list"', 1)[0]
+        href = "/sites/wa1177-dinas-melin-y-wig/"
+        best = re.search(r'<ol class="best-list">(.*?)</ol>', top, re.S)
+        popular = re.search(r'<ul class="county-grid popular-forts">(.*?)</ul>', top, re.S)
+        in_best = bool(best and href in best.group(1))
+        in_popular = bool(popular and href in popular.group(1))
+        if not in_best and not in_popular:
+            errors += fail(f"{kind} {slug} does not link Dinas Melin-y-Wig in the best or popular list")
+    checked = 0
+    for site in sites:
+        if site["code"] in specs:
+            continue
+        page = DIST / "sites" / site["slug"] / "index.html"
+        if not page.is_file():
+            errors += fail(f"missing page for {site['code']}")
+            break
+        text = page.read_text(encoding="utf-8")
+        got_title, got_description, og_title, og_description = head_fields(text)
+        expected_title = build_site.default_title(site)
+        expected_description = build_site.default_description(site)
+        if got_title != expected_title or og_title != expected_title:
+            errors += fail(f"{site['code']} title changed: {got_title!r}")
+            break
+        if got_description != expected_description or og_description != expected_description:
+            errors += fail(f"{site['code']} description changed: {got_description!r}")
+            break
+        checked += 1
+    else:
+        if checked != len(sites) - len(specs):
+            errors += fail(f"default title check covered {checked} pages")
+    print(f"Title meta checked for {len(EXPECTED_TITLES)} forts; {checked} other pages unchanged")
+    return errors
+
+
 def main():
     errors = 0
     sites = json.loads(SITES.read_text(encoding="utf-8"))
@@ -808,6 +973,7 @@ def main():
     errors += check_hubs(sites)
     errors += check_hub_fort_links(sites)
     errors += check_promoted(sites, sitemap)
+    errors += check_title_meta(sites, sitemap)
 
     # Spot-check a few more pages for banned narrative, not only the samples.
     checked = 0
