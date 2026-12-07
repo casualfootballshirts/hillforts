@@ -1,0 +1,81 @@
+{
+  "EN0005": {
+    "alias": "Herefordshire Beacon",
+    "aliasIn": "alt",
+    "country": true,
+    "morph": true,
+    "enclosed": true,
+    "altitude": true
+  },
+  "SC3062": {
+    "alias": "Dunsinnan",
+    "aliasIn": "alt",
+    "mentionAliases": true,
+    "types": "first"
+  },
+  "EN0090": {
+    "titleLead": "The Wrekin Hillfort",
+    "morph": true,
+    "topo": true,
+    "country": true,
+    "enclosed": true,
+    "altitude": true
+  },
+  "EN0097": {
+    "alias": "Walbury Hill",
+    "aliasIn": "approved",
+    "morph": true,
+    "topo": ["ridge"],
+    "country": true,
+    "enclosed": true,
+    "altitude": true,
+    "ramparts": true
+  },
+  "EN0149": {
+    "alias": "Round Castle",
+    "aliasIn": "alt",
+    "country": true,
+    "morph": true,
+    "enclosed": true,
+    "altitude": true
+  },
+  "EN3829": {
+    "alias": "Toot Hill",
+    "aliasIn": "alt-form",
+    "aliasOf": "Toot Hill Camp",
+    "also": "Toot Hill Camp",
+    "morph": true,
+    "enclosed": true,
+    "altitude": true
+  },
+  "EN3605": {
+    "alias": "Rawlsbury",
+    "aliasIn": "alt",
+    "alsoAll": true,
+    "morph": true,
+    "enclosed": true,
+    "altitude": true
+  },
+  "WA1177": {
+    "alias": "Melin y Wig",
+    "aliasIn": "name",
+    "aliasStyle": "paren",
+    "topo": ["inland-promontory"],
+    "enclosed": true,
+    "altitude": true
+  },
+  "EN0153": {
+    "place": "Chadlington",
+    "morph": true,
+    "country": true,
+    "aspect": true,
+    "enclosed": true,
+    "altitude": true
+  },
+  "EN0405": {
+    "morph": true,
+    "enclosed": true,
+    "altitude": true,
+    "parking": true
+  }
+}
