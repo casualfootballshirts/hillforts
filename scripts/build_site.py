@@ -18,6 +18,7 @@ ACCESS = ROOT / "data" / "access.json"
 PHOTOS = ROOT / "data" / "photos.json"
 FEATURED = ROOT / "data" / "featured_forts.json"
 TITLE_META = ROOT / "data" / "title_meta.json"
+VISITOR = ROOT / "data" / "visitor_info.json"
 DIST = ROOT / "dist"
 BASE = "https://hillfortsmap.co.uk"
 GA_MEASUREMENT_ID = "G-3QGXKPZ9XK"
@@ -655,10 +656,16 @@ def cookie_banner() -> str:
 
 
 def shell(title, description, robots, canonical, body, active=None, json_ld=None, include_map=True, og_image=None, og_alt=None) -> str:
+    if isinstance(json_ld, list):
+        blocks = [block for block in json_ld if block]
+    elif json_ld:
+        blocks = [json_ld]
+    else:
+        blocks = []
     ld = ""
-    if json_ld:
-        payload = json.dumps(json_ld, ensure_ascii=False).replace("<", "\\u003c")
-        ld = f'<script type="application/ld+json">{payload}</script>'
+    for block in blocks:
+        payload = json.dumps(block, ensure_ascii=False).replace("<", "\\u003c")
+        ld += f'<script type="application/ld+json">{payload}</script>'
     map_head = ""
     map_scripts = ""
     image = og_image or f"{BASE}/assets/og.png"
@@ -976,6 +983,591 @@ def getting_there(site, record, neighbors, indexed_extra=None, labels=None) -> s
     return "".join(parts)
 
 
+NEARBY_INDEXED_MIN = 6
+NEARBY_INDEXED_MAX = 8
+VISITOR_KEYS = {"parking", "summit", "walk", "routes", "rightsOfWay"}
+PARKING_KEYS = {"name", "lat", "lon", "ele", "operator", "osmType", "osmId"}
+SUMMIT_KEYS = {"name", "lat", "lon", "ele", "osmType", "osmId"}
+WALK_KEYS = {
+    "from",
+    "pathMetres",
+    "approachMetres",
+    "wayKinds",
+    "nearFortMetres",
+    "nearSummitMetres",
+}
+ROUTE_KEYS = {"name", "withinMetres"}
+ROW_KEYS = {"kind", "ref", "withinMetres"}
+OSM_TYPES = {"node", "way", "relation"}
+WALK_KIND_PHRASE = {
+    "public-footpath": "a public footpath",
+    "public-bridleway": "a public bridleway",
+    "bridleway": "a bridleway",
+    "footway": "footways",
+    "steps": "steps",
+    "path": "paths",
+    "track": "tracks",
+}
+
+_OS_PAIRS = [
+    ["SV", "SW", "SX", "SY", "SZ", "TV", "TW"],
+    ["SQ", "SR", "SS", "ST", "SU", "TQ", "TR"],
+    ["SL", "SM", "SN", "SO", "SP", "TL", "TM"],
+    ["SF", "SG", "SH", "SJ", "SK", "TF", "TG"],
+    ["SA", "SB", "SC", "SD", "SE", "TA", "TB"],
+    ["NV", "NW", "NX", "NY", "NZ", "OV", "OW"],
+    ["NQ", "NR", "NS", "NT", "NU", "OQ", "OR"],
+    ["NL", "NM", "NN", "NO", "NP", "OL", "OM"],
+    ["NF", "NG", "NH", "NJ", "NK", "OF", "OG"],
+    ["NA", "NB", "NC", "ND", "NE", "OA", "OB"],
+    ["HV", "HW", "HX", "HY", "HZ"],
+    ["HQ", "HR", "HS", "HT", "HU"],
+    ["HL", "HM", "HN", "HO", "HP"],
+]
+
+
+def _require_keys(code, label, payload, allowed):
+    if not isinstance(payload, dict):
+        raise SystemExit(f"{code} {label} must be an object")
+    unknown = sorted(set(payload) - allowed)
+    if unknown:
+        raise SystemExit(f"{code} {label} has unknown keys: {', '.join(unknown)}")
+
+
+def _finite_number(code, label, value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise SystemExit(f"{code} {label} must be a number")
+    number = float(value)
+    if not math.isfinite(number):
+        raise SystemExit(f"{code} {label} must be a finite number")
+    return number
+
+
+def _osm_id(code, label, payload):
+    osm_type = payload.get("osmType")
+    osm_id = payload.get("osmId")
+    if (osm_type is None) != (osm_id is None):
+        raise SystemExit(f"{code} {label} osmType and osmId must be set together")
+    if osm_type is None:
+        return
+    if osm_type not in OSM_TYPES:
+        raise SystemExit(f"{code} {label} osmType {osm_type!r} is not node, way, or relation")
+    if isinstance(osm_id, bool) or not isinstance(osm_id, int) or osm_id <= 0:
+        raise SystemExit(f"{code} {label} osmId must be a positive integer")
+
+
+def os_grid_ref(lat, lon) -> str:
+    """Six-figure National Grid reference for a WGS84 coordinate."""
+    easting, northing = _wgs84_to_osgb(lat, lon)
+    east_square = int(math.floor(easting / 100000))
+    north_square = int(math.floor(northing / 100000))
+    east_fig = int(round((easting - east_square * 100000) / 100))
+    north_fig = int(round((northing - north_square * 100000) / 100))
+    if east_fig == 1000:
+        east_fig = 0
+        east_square += 1
+    if north_fig == 1000:
+        north_fig = 0
+        north_square += 1
+    if not (0 <= north_square < len(_OS_PAIRS)):
+        raise SystemExit(f"grid northing {northing:.0f} is outside the letter grid")
+    row = _OS_PAIRS[north_square]
+    if not (0 <= east_square < len(row)):
+        raise SystemExit(f"grid easting {easting:.0f} is outside the letter grid")
+    return f"{row[east_square]} {east_fig:03d}{north_fig:03d}"
+
+
+def _wgs84_to_osgb(lat, lon, height=0.0):
+    lat_r = math.radians(lat)
+    lon_r = math.radians(lon)
+    major, minor = 6378137.0, 6356752.3142
+    eccentricity = (major * major - minor * minor) / (major * major)
+    nu = major / math.sqrt(1 - eccentricity * math.sin(lat_r) ** 2)
+    x = (nu + height) * math.cos(lat_r) * math.cos(lon_r)
+    y = (nu + height) * math.cos(lat_r) * math.sin(lon_r)
+    z = ((1 - eccentricity) * nu + height) * math.sin(lat_r)
+    tx, ty, tz = -446.448, 125.157, -542.060
+    rx = math.radians(-0.1502 / 3600)
+    ry = math.radians(-0.2470 / 3600)
+    rz = math.radians(-0.8421 / 3600)
+    scale = 20.4894e-6
+    x2 = tx + (1 + scale) * x - rz * y + ry * z
+    y2 = ty + rz * x + (1 + scale) * y - rx * z
+    z2 = tz - ry * x + rx * y + (1 + scale) * z
+    airy_a, airy_b = 6377563.396, 6356256.909
+    airy_e = (airy_a * airy_a - airy_b * airy_b) / (airy_a * airy_a)
+    plan = math.hypot(x2, y2)
+    lat2 = math.atan2(z2, plan * (1 - airy_e))
+    for _ in range(6):
+        nu2 = airy_a / math.sqrt(1 - airy_e * math.sin(lat2) ** 2)
+        lat2 = math.atan2(z2 + airy_e * nu2 * math.sin(lat2), plan)
+    lon2 = math.atan2(y2, x2)
+    scale_factor = 0.9996012717
+    lat0 = math.radians(49)
+    lon0 = math.radians(-2)
+    north0, east0 = -100000.0, 400000.0
+    n = (airy_a - airy_b) / (airy_a + airy_b)
+    n2, n3 = n * n, n * n * n
+    nu = airy_a * scale_factor / math.sqrt(1 - airy_e * math.sin(lat2) ** 2)
+    rho = airy_a * scale_factor * (1 - airy_e) / (1 - airy_e * math.sin(lat2) ** 2) ** 1.5
+    eta2 = nu / rho - 1
+    meridian = airy_b * scale_factor * (
+        (1 + n + 5 / 4 * n2 + 5 / 4 * n3) * (lat2 - lat0)
+        - (3 * n + 3 * n2 + 21 / 8 * n3) * math.sin(lat2 - lat0) * math.cos(lat2 + lat0)
+        + (15 / 8 * n2 + 15 / 8 * n3) * math.sin(2 * (lat2 - lat0)) * math.cos(2 * (lat2 + lat0))
+        - (35 / 24 * n3) * math.sin(3 * (lat2 - lat0)) * math.cos(3 * (lat2 + lat0))
+    )
+    one = meridian + north0
+    two = nu / 2 * math.sin(lat2) * math.cos(lat2)
+    three = nu / 24 * math.sin(lat2) * math.cos(lat2) ** 3 * (5 - math.tan(lat2) ** 2 + 9 * eta2)
+    three_a = nu / 720 * math.sin(lat2) * math.cos(lat2) ** 5 * (
+        61 - 58 * math.tan(lat2) ** 2 + math.tan(lat2) ** 4
+    )
+    four = nu * math.cos(lat2)
+    five = nu / 6 * math.cos(lat2) ** 3 * (nu / rho - math.tan(lat2) ** 2)
+    six = nu / 120 * math.cos(lat2) ** 5 * (
+        5 - 18 * math.tan(lat2) ** 2 + math.tan(lat2) ** 4 + 14 * eta2 - 58 * math.tan(lat2) ** 2 * eta2
+    )
+    delta = lon2 - lon0
+    north = one + two * delta ** 2 + three * delta ** 4 + three_a * delta ** 6
+    east = east0 + four * delta + five * delta ** 3 + six * delta ** 5
+    return east, north
+
+
+def descriptive_anchor(site) -> str:
+    """Name plus the single Atlas alternative, when the record has one."""
+    alts = _alts(site)
+    if len(alts) == 1 and alts[0].casefold() not in site["name"].casefold():
+        return f"{site['name']} ({alts[0]})"
+    return site["name"]
+
+
+def load_visitor_info(sites) -> dict:
+    """Per-fort visitor facts. The file holds measurements, not page sentences."""
+    if not VISITOR.is_file():
+        return {}
+    payload = json.loads(VISITOR.read_text(encoding="utf-8"))
+    if not isinstance(payload, dict):
+        raise SystemExit("data/visitor_info.json needs a map of Atlas codes")
+    by_code = {site["code"]: site for site in sites}
+    for code, info in payload.items():
+        site = by_code.get(code)
+        if site is None:
+            raise SystemExit(f"visitor info {code} is not an Atlas code")
+        if not site.get("index"):
+            raise SystemExit(f"visitor info {code} is not an indexed fort")
+        _require_keys(code, "visitor info", info, VISITOR_KEYS)
+        parks = info.get("parking") or []
+        if not isinstance(parks, list) or not parks:
+            raise SystemExit(f"{code} visitor info needs a parking list")
+        names = []
+        for park in parks:
+            _require_keys(code, "parking", park, PARKING_KEYS)
+            name = park.get("name") or ""
+            if not isinstance(name, str) or not name.strip():
+                raise SystemExit(f"{code} parking needs the OpenStreetMap name")
+            if name in names:
+                raise SystemExit(f"{code} repeats parking name {name}")
+            names.append(name)
+            lat = _finite_number(code, f"{name} latitude", park.get("lat"))
+            lon = _finite_number(code, f"{name} longitude", park.get("lon"))
+            if haversine_m(site["lat"], site["lon"], lat, lon) > 5000:
+                raise SystemExit(f"{code} parking {name} is more than 5 km from the fort")
+            if "ele" in park:
+                ele = _finite_number(code, f"{name} elevation", park["ele"])
+                if not 0 <= ele <= 1500:
+                    raise SystemExit(f"{code} parking {name} elevation is out of range")
+            operator = park.get("operator")
+            if operator is not None and (not isinstance(operator, str) or not operator.strip()):
+                raise SystemExit(f"{code} parking {name} operator must be text")
+            _osm_id(code, name, park)
+        summit = info.get("summit")
+        if summit is not None:
+            _require_keys(code, "summit", summit, SUMMIT_KEYS)
+            summit_name = summit.get("name") or ""
+            if summit_name not in _alts(site) and summit_name != site["name"]:
+                raise SystemExit(f"{code} summit name {summit_name!r} is not the Atlas name or an alternative")
+            _finite_number(code, "summit latitude", summit.get("lat"))
+            _finite_number(code, "summit longitude", summit.get("lon"))
+            ele = _finite_number(code, "summit elevation", summit.get("ele"))
+            if site.get("altitude") is not None and int(round(ele)) != int(round(float(site["altitude"]))):
+                raise SystemExit(
+                    f"{code} summit elevation {ele} does not match the Atlas altitude {site['altitude']}"
+                )
+            _osm_id(code, "summit", summit)
+        walk = info.get("walk")
+        if walk is not None:
+            _require_keys(code, "walk", walk, WALK_KEYS)
+            if walk.get("from") not in names:
+                raise SystemExit(f"{code} walk does not start at a listed car park")
+            for label in ("pathMetres", "nearFortMetres", "nearSummitMetres"):
+                metres = _finite_number(code, label, walk.get(label))
+                if not 0 <= metres <= 20000:
+                    raise SystemExit(f"{code} {label} is out of range")
+            if "approachMetres" in walk:
+                approach = _finite_number(code, "approachMetres", walk["approachMetres"])
+                if not 0 <= approach <= 500:
+                    raise SystemExit(f"{code} approachMetres is out of range")
+            kinds = walk.get("wayKinds")
+            if not isinstance(kinds, list) or not kinds:
+                raise SystemExit(f"{code} walk needs wayKinds")
+            for kind in kinds:
+                if kind not in WALK_KIND_PHRASE:
+                    raise SystemExit(f"{code} walk kind {kind!r} is not supported")
+        for label, rows, allowed in (
+            ("route", info.get("routes") or [], ROUTE_KEYS),
+            ("right of way", info.get("rightsOfWay") or [], ROW_KEYS),
+        ):
+            if not isinstance(rows, list):
+                raise SystemExit(f"{code} {label} list must be a list")
+            for row in rows:
+                _require_keys(code, label, row, allowed)
+                row_name = row.get("name") or row.get("ref") or row.get("kind")
+                if not isinstance(row_name, str) or not row_name.strip():
+                    raise SystemExit(f"{code} {label} needs a name")
+                if label == "right of way" and row.get("kind") not in WAY_PHRASE:
+                    raise SystemExit(f"{code} right of way kind {row.get('kind')!r} is not supported")
+                metres = _finite_number(code, f"{row_name} distance", row.get("withinMetres"))
+                if not 0 <= metres <= 5000:
+                    raise SystemExit(f"{code} {row_name} distance is out of range")
+    return payload
+
+
+def nearest_indexed_forts(site, sites, limit=NEARBY_INDEXED_MAX):
+    """Nearest indexed forts, excluding the fort itself and every noindexed page."""
+    ranked = []
+    for other in sites:
+        if other["code"] == site["code"] or not other.get("index"):
+            continue
+        metres = haversine_m(site["lat"], site["lon"], other["lat"], other["lon"])
+        ranked.append((metres, other["code"], other))
+    ranked.sort()
+    chosen = []
+    for metres, _code, other in ranked[:limit]:
+        chosen.append({
+            "slug": other["slug"],
+            "name": other["name"],
+            "metres": int(round(metres)),
+            "bearing": compass(site["lat"], site["lon"], other["lat"], other["lon"]),
+            "site": other,
+        })
+    return chosen
+
+
+def _count_phrase(value, singular, plural) -> str:
+    number = format_number(value)
+    word = singular if value == 1 else plural
+    return f"{number} {word}"
+
+
+def history_parts(site):
+    """Factual history lines from structured Atlas fields. No narrative columns."""
+    dating = ""
+    periods = [PERIOD_LABELS[code] for code in site.get("periods") or [] if code != "unknown" and code in PERIOD_LABELS]
+    methods = [item for item in (site.get("dating") or []) if item]
+    if periods or methods:
+        dating = "Dating evidence is recorded"
+        if periods:
+            dating += " for " + join_and(periods)
+        if methods:
+            dating += " (" + join_and(methods) + ")"
+        reliability = site.get("datingReliability")
+        if reliability and reliability != "D - None":
+            dating += f". Reliability is recorded as {reliability}"
+        dating += "."
+    sentences = []
+    alts = _alts(site)
+    if alts:
+        sentences.append("Other names on the record: " + join_and(alts) + ".")
+    condition = labels(site.get("condition"), CONDITION_LABELS)
+    if condition:
+        sentences.append("Condition is recorded as " + join_and(condition) + ".")
+    defence = []
+    if site.get("ramparts") is not None:
+        defence.append(_count_phrase(site["ramparts"], "rampart", "ramparts"))
+    morphs = [label for label in labels(site.get("morph"), MORPH_LABELS) if label != "unknown"]
+    if morphs:
+        defence.append("a " + join_and(morphs) + " form")
+    if "circuit" in site:
+        defence.append("a complete rampart circuit" if site["circuit"] else "no complete rampart circuit")
+    if site.get("ditchCount") is not None:
+        defence.append(_count_phrase(site["ditchCount"], "ditch", "ditches"))
+    quadrants = site.get("quadrants") or {}
+    if quadrants:
+        order = [("ne", "NE"), ("se", "SE"), ("sw", "SW"), ("nw", "NW")]
+        text = ", ".join(
+            f"{label} {format_number(quadrants[key])}" for key, label in order if key in quadrants
+        )
+        defence.append("ramparts by quadrant " + text)
+    if defence:
+        sentences.append("Defences recorded: " + join_and(defence) + ".")
+    if site.get("enclosed") is not None:
+        sentences.append(f"The enclosed area is {format_number(site['enclosed'])} hectares.")
+    if site.get("areas"):
+        sentences.append(
+            "Enclosure areas on the record: "
+            + join_and(f"{format_number(area)} hectares" for area in site["areas"])
+            + "."
+        )
+    if site.get("footprint") is not None:
+        sentences.append(f"The footprint is {format_number(site['footprint'])} hectares.")
+    if site.get("surface"):
+        sentences.append(
+            "Enclosing works visible on the surface: "
+            + join_and(labels(site["surface"], SURFACE_LABELS))
+            + "."
+        )
+    if site.get("excavated"):
+        sentences.append(
+            "Enclosing works recorded from excavation: "
+            + join_and(labels(site["excavated"], EXCAVATED_LABELS))
+            + "."
+        )
+    entrances = []
+    if site.get("entrances") is not None:
+        entrances.append(_count_phrase(site["entrances"], "possible original entrance", "possible original entrances"))
+    if site.get("breaks") is not None:
+        entrances.append(_count_phrase(site["breaks"], "break through the ramparts", "breaks through the ramparts"))
+    if entrances:
+        line = join_and(entrances)
+        verb = "is" if len(entrances) == 1 else "are"
+        sentences.append(line[:1].upper() + line[1:] + f" {verb} recorded.")
+    if site.get("entranceForms"):
+        sentences.append("Entrance forms recorded: " + "; ".join(site["entranceForms"]) + ".")
+    if site.get("flags"):
+        sentences.append("Also recorded: " + join_and(labels(site["flags"], FLAG_LABELS)) + ".")
+    if site.get("investigations"):
+        sentences.append("Investigations recorded: " + "; ".join(site["investigations"]) + ".")
+    if site.get("finds"):
+        sentences.append("Finds recorded: " + join_and(labels(site["finds"], FINDS_LABELS)) + ".")
+    if site.get("interior"):
+        sentences.append(
+            "Interior surface evidence: " + join_and(labels(site["interior"], INTERIOR_LABELS)) + "."
+        )
+    if site.get("interiorExcavation"):
+        sentences.append(
+            "Interior excavation: " + join_and(labels(site["interiorExcavation"], INTERIOR_EX_LABELS)) + "."
+        )
+    return dating, sentences
+
+
+def _about_climb(summit, park) -> str:
+    if not summit or "ele" not in park:
+        return ""
+    climb = float(summit["ele"]) - float(park["ele"])
+    if climb <= 0:
+        return ""
+    rounded = int(round(climb / 10.0) * 10)
+    if rounded <= 0:
+        return ""
+    return f"about {rounded} metres"
+
+
+def _parking_sentence(site, park) -> str:
+    bearing = compass(site["lat"], site["lon"], park["lat"], park["lon"])
+    metres = int(round(haversine_m(site["lat"], site["lon"], park["lat"], park["lon"])))
+    distance = travel_distance(metres)
+    name = park["name"]
+    operator = (park.get("operator") or "").strip()
+    if operator and operator.casefold() not in name.casefold():
+        name = f"{name} ({operator})"
+    grid = os_grid_ref(park["lat"], park["lon"])
+    point = f"{format_coord(park['lat'])}, {format_coord(park['lon'])}"
+    return f"{name} is {distance} to the {bearing}, at {point} ({grid})."
+
+
+def _directions_url(lat, lon) -> str:
+    return f"https://www.openstreetmap.org/directions?to={float(lat):.5f}%2C{float(lon):.5f}"
+
+
+def osm_credit() -> str:
+    return (
+        '<p class="osm-credit">© <a href="https://www.openstreetmap.org/copyright">'
+        "OpenStreetMap contributors</a>, "
+        '<a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL</a>.</p>'
+    )
+
+
+def _walk_paragraphs(site, info) -> list[str]:
+    walk = info.get("walk")
+    if not walk:
+        return []
+    parks = {park["name"]: park for park in info.get("parking") or []}
+    park = parks[walk["from"]]
+    kinds = join_and(WALK_KIND_PHRASE[kind] for kind in walk["wayKinds"])
+    distance = travel_distance(walk["pathMetres"])
+    sentence = (
+        f"From {park['name']}, the mapped route to the summit uses {kinds}. "
+        f"The distance along them is about {distance}"
+    )
+    climb = _about_climb(info.get("summit"), park)
+    if climb:
+        sentence += f", with a climb of {climb}"
+    sentence += "."
+    paragraphs = [sentence]
+    extra = []
+    if "approachMetres" in walk:
+        extra.append(f"The car park is {travel_distance(walk['approachMetres'])} from the start of that path")
+    if walk.get("nearFortMetres") is not None:
+        extra.append(
+            f"a path passes within {travel_distance(walk['nearFortMetres'])} of the recorded position"
+        )
+    summit = info.get("summit") or {}
+    if walk.get("nearSummitMetres") is not None and summit.get("name"):
+        extra.append(
+            "the route reaches within "
+            f"{travel_distance(walk['nearSummitMetres'])} of the {summit['name']} summit"
+        )
+    for sentence in extra:
+        paragraphs.append(sentence[:1].upper() + sentence[1:] + ".")
+    return paragraphs
+
+
+def _route_sentences(info) -> list[str]:
+    sentences = []
+    for route in info.get("routes") or []:
+        distance = travel_distance(route["withinMetres"])
+        sentences.append(f"The {route['name']} passes within {distance} of the recorded position.")
+    for row in info.get("rightsOfWay") or []:
+        noun = WAY_PHRASE[row["kind"]]
+        distance = travel_distance(row["withinMetres"])
+        ref = (row.get("ref") or "").strip()
+        if ref:
+            sentences.append(f"A {noun}, {ref}, passes within {distance} of the recorded position.")
+        else:
+            sentences.append(f"A {noun} passes within {distance} of the recorded position.")
+    return sentences
+
+
+def visitor_faq(site, info) -> list[tuple[str, str]]:
+    """Question and plain-text answer pairs. Every answer is built from stored facts."""
+    pairs = []
+    parks = sorted(
+        info.get("parking") or [],
+        key=lambda park: haversine_m(site["lat"], site["lon"], park["lat"], park["lon"]),
+    )
+    if parks:
+        pairs.append((
+            f"Where to park for {site['name']}",
+            " ".join(_parking_sentence(site, park) for park in parks),
+        ))
+    paragraphs = _walk_paragraphs(site, info)
+    if paragraphs:
+        pairs.append((f"How long is the walk up {site['name']}?", paragraphs[0]))
+    dating, _others = history_parts(site)
+    if dating:
+        pairs.append((f"What dating is recorded for {site['name']}?", dating))
+    return pairs
+
+
+def render_visitor(site, info, indexed_near, county_slugs) -> str:
+    parts = ['<div class="visitor">']
+    parks = sorted(
+        info.get("parking") or [],
+        key=lambda park: haversine_m(site["lat"], site["lon"], park["lat"], park["lon"]),
+    )
+    if parks:
+        items = []
+        for park in parks:
+            url = _directions_url(park["lat"], park["lon"])
+            items.append(
+                f"<li>{esc(_parking_sentence(site, park))} "
+                f'<a href="{esc(url)}" rel="noopener noreferrer">Directions</a></li>'
+            )
+        parts.append(f"<h3>Where to park for {esc(site['name'])}</h3>")
+        parts.append(f'<ul class="visitor-parking">{"".join(items)}</ul>')
+    walk_paragraphs = _walk_paragraphs(site, info)
+    route_lines = _route_sentences(info)
+    if walk_paragraphs or route_lines:
+        parts.append(f"<h3>How long is the walk up {esc(site['name'])}?</h3>")
+        parts.extend(f"<p>{esc(paragraph)}</p>" for paragraph in walk_paragraphs)
+        if route_lines:
+            items = "".join(f"<li>{esc(line)}</li>" for line in route_lines)
+            parts.append(f'<ul class="visitor-walks">{items}</ul>')
+    if parks or walk_paragraphs or route_lines:
+        parts.append(osm_credit())
+    dating, history = history_parts(site)
+    if dating:
+        parts.append(f"<h3>What dating is recorded for {esc(site['name'])}?</h3>")
+        parts.append(f"<p>{esc(dating)}</p>")
+    if history:
+        items = "".join(f"<li>{esc(line)}</li>" for line in history)
+        parts.append("<h3>History</h3>")
+        parts.append(f'<ul class="history-facts">{items}</ul>')
+    if indexed_near:
+        import hub_copy
+
+        peers = [item["site"] for item in indexed_near]
+        entries = []
+        for item in indexed_near:
+            label = hub_copy.public_label(item["site"], peers)
+            link = f'<a href="/sites/{esc(item["slug"])}/">{esc(label)}</a>'
+            entries.append(
+                f'<li>{link} is {esc(travel_distance(item["metres"]))} to the {esc(item["bearing"])}.</li>'
+            )
+        parts.append("<h3>Nearby hillforts</h3>")
+        parts.append(f'<ul class="indexed-nearby">{"".join(entries)}</ul>')
+        county_href = f'/counties/{esc(site["countySlug"])}/'
+        nation_href = f'/nations/{esc(site["nation"])}/'
+        sentence = (
+            f'More hillforts in <a href="{county_href}">{esc(site["county"])}</a> '
+            f'and <a href="{nation_href}">{esc(site["country"])}</a>.'
+        )
+        second = site.get("secondCounty")
+        second_slug = (county_slugs or {}).get(second)
+        if second and second_slug and second_slug != site["countySlug"]:
+            sentence += (
+                f' Also recorded in <a href="/counties/{esc(second_slug)}/">{esc(second)}</a>.'
+            )
+        parts.append(f'<p class="hub-links">{sentence}</p>')
+    parts.append("</div>")
+    return "".join(parts)
+
+
+def render_backlinks(backlinks) -> str:
+    if not backlinks:
+        return ""
+    entries = []
+    for item in backlinks:
+        link = f'<a href="/sites/{esc(item["slug"])}/">{esc(item["anchor"])}</a>'
+        entries.append(
+            f'<li>{link} is {esc(travel_distance(item["metres"]))} to the {esc(item["bearing"])}.</li>'
+        )
+    return (
+        '<div class="visitor"><h3>Nearby hillforts</h3>'
+        f'<ul class="indexed-nearby">{"".join(entries)}</ul></div>'
+    )
+
+
+def visitor_hub_html(county_slug, visitor_info, by_code) -> str:
+    items = []
+    for code in visitor_info:
+        site = by_code[code]
+        if site.get("countySlug") != county_slug or not site.get("index"):
+            continue
+        items.append(
+            f'<li><a href="/sites/{esc(site["slug"])}/">{esc(descriptive_anchor(site))}</a></li>'
+        )
+    if not items:
+        return ""
+    return f'<h2>Parking and walks</h2><ul class="county-grid visitor-forts">{"".join(items)}</ul>'
+
+
+def faq_json(pairs) -> dict:
+    return {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "mainEntity": [
+            {
+                "@type": "Question",
+                "name": question,
+                "acceptedAnswer": {"@type": "Answer", "text": answer},
+            }
+            for question, answer in pairs
+        ],
+    }
+
+
 def render_photo(site, photo) -> str:
     slug = site["slug"]
     alt = f"{site['name']} hillfort"
@@ -1285,7 +1877,19 @@ def validate_title_meta(sites, access, specs=None) -> dict:
     return specs
 
 
-def site_page(site, access, neighbors, photo=None, indexed_extra=None, labels=None, title_meta=None) -> str:
+def site_page(
+    site,
+    access,
+    neighbors,
+    photo=None,
+    indexed_extra=None,
+    labels=None,
+    title_meta=None,
+    visitor=None,
+    indexed_near=None,
+    backlinks=None,
+    county_slugs=None,
+) -> str:
     indexed = bool(site.get("index"))
     robots = "index,follow" if indexed else "noindex,follow"
     crumbs = (
@@ -1303,6 +1907,15 @@ def site_page(site, access, neighbors, photo=None, indexed_extra=None, labels=No
     og_image = None
     og_alt = None
     json_ld = None
+    faq = None
+    visitor_html = ""
+    if visitor:
+        visitor_html = render_visitor(site, visitor, indexed_near, county_slugs)
+        pairs = visitor_faq(site, visitor)
+        if pairs:
+            faq = faq_json(pairs)
+    elif backlinks:
+        visitor_html = render_backlinks(backlinks)
     if indexed:
         json_ld = {
             "@context": "https://schema.org",
@@ -1332,7 +1945,7 @@ def site_page(site, access, neighbors, photo=None, indexed_extra=None, labels=No
 {photo_html}
 {lede}
 <div class="layout">
-<article class="panel">{render_facts(site)}{getting_there(site, access, neighbors, indexed_extra, labels)}{render_links(site)}{render_refs(site)}</article>
+<article class="panel">{visitor_html}{render_facts(site)}{getting_there(site, access, neighbors, indexed_extra, labels)}{render_links(site)}{render_refs(site)}</article>
 <aside class="panel">
 <div id="map" class="map site-map" data-mode="site" data-lat="{site["lat"]}" data-lon="{site["lon"]}" data-name="{esc(site["name"])}" role="region" aria-label="Map of {esc(site["name"])}"></div>
 </aside>
@@ -1343,6 +1956,7 @@ def site_page(site, access, neighbors, photo=None, indexed_extra=None, labels=No
     if spec:
         title = seo_title(site, spec)
         description = seo_description(site, spec, access)
+    linked_data = [block for block in (json_ld, faq) if block]
     return shell(
         title,
         description,
@@ -1350,7 +1964,7 @@ def site_page(site, access, neighbors, photo=None, indexed_extra=None, labels=No
         f"{BASE}/sites/{site['slug']}/",
         body,
         active=site["nation"],
-        json_ld=json_ld,
+        json_ld=linked_data or None,
         og_image=og_image,
         og_alt=og_alt,
     )
@@ -1659,9 +2273,31 @@ def main():
     featured = load_featured(sites)
     indexed_extra = indexed_visit_targets(sites, neighbors)
     by_slug = {site["slug"]: site for site in sites}
+    by_code = {site["code"]: site for site in sites}
     by_name = defaultdict(list)
     for site in sites:
         by_name[site["name"]].append(site)
+    visitor_info = load_visitor_info(sites)
+    county_slugs = {}
+    for site in sites:
+        county_slugs.setdefault(site["county"], site["countySlug"])
+    indexed_near = {}
+    backlinks = defaultdict(list)
+    for code, info in visitor_info.items():
+        fort = by_code[code]
+        near = nearest_indexed_forts(fort, sites)
+        if not NEARBY_INDEXED_MIN <= len(near) <= NEARBY_INDEXED_MAX:
+            raise SystemExit(f"{code} has {len(near)} indexed forts nearby; expected 6–8")
+        indexed_near[fort["slug"]] = near
+        anchor = descriptive_anchor(fort)
+        for item in near:
+            other = item["site"]
+            backlinks[other["slug"]].append({
+                "slug": fort["slug"],
+                "anchor": anchor,
+                "metres": item["metres"],
+                "bearing": compass(other["lat"], other["lon"], fort["lat"], fort["lon"]),
+            })
     for site in sites:
         photo = photos.get(site["slug"]) if site.get("index") else None
         labels = fort_link_labels(
@@ -1679,6 +2315,10 @@ def main():
                 indexed_extra.get(site["slug"]),
                 labels,
                 title_meta,
+                visitor_info.get(site["code"]),
+                indexed_near.get(site["slug"]),
+                backlinks.get(site["slug"]),
+                county_slugs,
             ),
         )
 
@@ -1746,7 +2386,7 @@ def main():
                 canonical,
                 county["nation"],
                 parts["body"],
-                "",
+                visitor_hub_html(county["slug"], visitor_info, by_code),
                 county["country"],
                 county["name"],
                 group_sorted,
@@ -1838,6 +2478,7 @@ def main():
     print(f"Built {len(sites)} site pages, {len(counties)} counties, {indexed} indexed sites")
     print(f"Title and meta overrides: {len(title_meta)}")
     print(f"Featured matches: {len(featured)} ({linked} indexed, {len(featured) - linked} not indexed)")
+    print(f"Visitor info: {len(visitor_info)}")
     print(f"Sitemap URLs: {len(urls)}")
 
 

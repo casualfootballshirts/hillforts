@@ -1,0 +1,51 @@
+{
+  "EN0005": {
+    "parking": [
+      {
+        "name": "British Camp Car Park",
+        "lat": 52.06046,
+        "lon": -2.34687,
+        "ele": 248,
+        "operator": "Malvern Hills Trust",
+        "osmType": "way",
+        "osmId": 28038347
+      },
+      {
+        "name": "Black Hill",
+        "lat": 52.06348,
+        "lon": -2.3433,
+        "osmType": "way",
+        "osmId": 175788922
+      }
+    ],
+    "summit": {
+      "name": "Herefordshire Beacon",
+      "lat": 52.05825,
+      "lon": -2.35191,
+      "ele": 338,
+      "osmType": "node",
+      "osmId": 96073067
+    },
+    "walk": {
+      "from": "British Camp Car Park",
+      "pathMetres": 460,
+      "approachMetres": 25,
+      "wayKinds": ["public-footpath", "bridleway", "footway", "steps"],
+      "nearFortMetres": 16,
+      "nearSummitMetres": 10
+    },
+    "routes": [
+      {
+        "name": "Three Choirs Way",
+        "withinMetres": 83
+      }
+    ],
+    "rightsOfWay": [
+      {
+        "kind": "public-footpath",
+        "ref": "CW31",
+        "withinMetres": 208
+      }
+    ]
+  }
+}

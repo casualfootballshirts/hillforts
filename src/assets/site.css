@@ -380,10 +380,11 @@ h3 { font-size: 1.15rem; margin: 1.2rem 0 0.4rem; }
 .facts dt { color: var(--muted); }
 .facts dd { margin: 0; overflow-wrap: anywhere; }
 
-.links, .refs, .getting-there, .nearby-forts, .visit-nearby { padding-left: 1.15rem; }
-.links li, .refs li, .getting-there li, .nearby-forts li, .visit-nearby li { margin: 0.35rem 0; }
-.getting-there, .nearby-forts, .visit-nearby { max-width: 40rem; }
-.getting-there li, .nearby-forts li, .visit-nearby li { overflow-wrap: anywhere; }
+.links, .refs, .getting-there, .nearby-forts, .visit-nearby, .visitor-parking, .visitor-walks, .history-facts, .indexed-nearby { padding-left: 1.15rem; }
+.links li, .refs li, .getting-there li, .nearby-forts li, .visit-nearby li, .visitor-parking li, .visitor-walks li, .history-facts li, .indexed-nearby li { margin: 0.35rem 0; }
+.getting-there, .nearby-forts, .visit-nearby, .visitor-parking, .visitor-walks, .history-facts, .indexed-nearby, .hub-links { max-width: 40rem; }
+.getting-there li, .nearby-forts li, .visit-nearby li, .visitor-parking li, .visitor-walks li, .history-facts li, .indexed-nearby li { overflow-wrap: anywhere; }
+.osm-credit { color: var(--muted); font-size: 0.92rem; }
 .refs { font-size: 0.95rem; }
 
 .popup a { font-weight: 650; }

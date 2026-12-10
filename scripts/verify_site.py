@@ -857,6 +857,123 @@ def check_title_meta(sites, sitemap):
     return errors
 
 
+def check_visitor_info(sites):
+    """Enriched forts publish parking, walks, history, and indexed internal links."""
+    import build_site
+
+    errors = 0
+    try:
+        visitor = build_site.load_visitor_info(sites)
+    except SystemExit as exc:
+        return fail(str(exc))
+    if "EN0005" not in visitor:
+        return fail("visitor info is missing British Camp")
+    by_code = {site["code"]: site for site in sites}
+    by_slug = {site["slug"]: site for site in sites}
+    indexed_slugs = {site["slug"] for site in sites if site.get("index")}
+    county_slugs = {}
+    for site in sites:
+        county_slugs.setdefault(site["county"], site["countySlug"])
+    enriched_slugs = set()
+    linked_slugs = set()
+    for code, info in visitor.items():
+        site = by_code[code]
+        enriched_slugs.add(site["slug"])
+        page = DIST / "sites" / site["slug"] / "index.html"
+        if not page.is_file():
+            errors += fail(f"{code} visitor page missing")
+            continue
+        text = page.read_text(encoding="utf-8")
+        main = text.split("<main", 1)[-1].split("</main>", 1)[0]
+        for question, answer in build_site.visitor_faq(site, info):
+            if f"<h3>{html.escape(question, quote=True)}</h3>" not in text:
+                errors += fail(f"{code} missing FAQ heading {question}")
+            if html.escape(answer, quote=True) not in text:
+                errors += fail(f"{code} missing FAQ answer {answer}")
+        if '"@type": "FAQPage"' not in text:
+            errors += fail(f"{code} missing FAQPage structured data")
+        if 'class="osm-credit"' not in main or "OpenStreetMap contributors" not in main:
+            errors += fail(f"{code} missing OpenStreetMap attribution beside the access facts")
+        if "ODbL" not in main:
+            errors += fail(f"{code} missing ODbL attribution beside the access facts")
+        if "<h3>History</h3>" not in text:
+            errors += fail(f"{code} missing history")
+        for snippet in ("Worcestershire Way", "Footy Headlines", "Summary Description"):
+            if snippet in text:
+                errors += fail(f"{code} contains {snippet}")
+        near = build_site.nearest_indexed_forts(site, sites)
+        found = re.findall(r'<ul class="indexed-nearby">(.*?)</ul>', text, re.S)
+        if len(found) != 1:
+            errors += fail(f"{code} should have one nearby indexed list")
+        else:
+            slugs = re.findall(r'href="/sites/([^"]+)/"', found[0])
+            expected = [item["slug"] for item in near]
+            if slugs != expected:
+                errors += fail(f"{code} nearby indexed forts {slugs} != {expected}")
+            if any(slug not in indexed_slugs for slug in slugs):
+                errors += fail(f"{code} nearby list links a noindexed fort")
+            linked_slugs.update(slugs)
+        county_href = f'/counties/{html.escape(site["countySlug"], quote=True)}/'
+        nation_href = f'/nations/{html.escape(site["nation"], quote=True)}/'
+        if county_href not in main or nation_href not in main:
+            errors += fail(f"{code} visitor block does not link its county and nation")
+        second = site.get("secondCounty")
+        second_slug = county_slugs.get(second)
+        if second_slug and second_slug != site["countySlug"]:
+            if f'/counties/{html.escape(second_slug, quote=True)}/' not in main:
+                errors += fail(f"{code} does not link the second county")
+        hub = DIST / "counties" / site["countySlug"] / "index.html"
+        hub_text = hub.read_text(encoding="utf-8") if hub.is_file() else ""
+        anchor = html.escape(build_site.descriptive_anchor(site), quote=True)
+        hub_link = f'<a href="/sites/{site["slug"]}/">{anchor}</a>'
+        if hub_link not in hub_text.split('<ul class="site-list"', 1)[0]:
+            errors += fail(f"{site['countySlug']} hub does not link {anchor}")
+        if 'content="index,follow"' not in text:
+            errors += fail(f"{code} indexing changed")
+    for slug in linked_slugs:
+        other = by_slug[slug]
+        if slug in enriched_slugs:
+            continue
+        text = (DIST / "sites" / slug / "index.html").read_text(encoding="utf-8")
+        block = re.search(r'<ul class="indexed-nearby">(.*?)</ul>', text, re.S)
+        if not block:
+            errors += fail(f"{other['code']} does not link back to an enriched fort")
+            continue
+        back_slugs = re.findall(r'href="/sites/([^"]+)/"', block.group(1))
+        if any(item not in enriched_slugs for item in back_slugs):
+            errors += fail(f"{other['code']} nearby list links something other than an enriched fort")
+        if any(item not in indexed_slugs for item in back_slugs):
+            errors += fail(f"{other['code']} links a noindexed fort")
+        for code in visitor:
+            fort = by_code[code]
+            if fort["slug"] not in back_slugs:
+                continue
+            anchor = html.escape(build_site.descriptive_anchor(fort), quote=True)
+            metres = int(round(build_site.haversine_m(
+                other["lat"], other["lon"], fort["lat"], fort["lon"]
+            )))
+            bearing = build_site.compass(other["lat"], other["lon"], fort["lat"], fort["lon"])
+            sentence = (
+                f'<a href="/sites/{fort["slug"]}/">{anchor}</a> is '
+                f'{html.escape(build_site.travel_distance(metres), quote=True)} to the {bearing}.'
+            )
+            if sentence not in text:
+                errors += fail(f"{other['code']} backlink sentence changed: {sentence}")
+            if 'content="noindex' in text or 'content="index,follow"' not in text:
+                errors += fail(f"{other['code']} indexing changed")
+    parking_headings = 0
+    for site in sites:
+        text = (DIST / "sites" / site["slug"] / "index.html").read_text(encoding="utf-8")
+        if "<h3>Where to park for " in text:
+            parking_headings += 1
+            if site["code"] not in visitor:
+                errors += fail(f"{site['code']} has a parking section without visitor info")
+    if parking_headings != len(visitor):
+        errors += fail(f"parking sections {parking_headings} != {len(visitor)} visitor records")
+    print(f"Visitor info checked for {len(visitor)} forts")
+    return errors
+
+
 def main():
     errors = 0
     sites = json.loads(SITES.read_text(encoding="utf-8"))
@@ -1228,6 +1345,7 @@ def main():
     print(f"Getting there checked on {len(sites)} site pages ({bare_checked} without a car park)")
 
     errors += check_photos(sites)
+    errors += check_visitor_info(sites)
     km_unit = re.compile(r"(?<![A-Za-z])km(?![A-Za-z])", re.I)
     kilometre_word = re.compile(r"\bkilomet(?:re|er)s?\b", re.I)
     km_hits = []
