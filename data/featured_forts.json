@@ -101,6 +101,11 @@
       "query": "hembury hillfort",
       "ids": ["EN3352"],
       "note": "Hembury, Payhembury. EN3349 Hembury Castle, West Buckfastleigh is a different fort."
+    },
+    {
+      "query": "dolebury hill fort",
+      "ids": ["EN3978"],
+      "note": "Dolebury Camp, Churchill, North Somerset. EN3470 Dolbury, Payhembury, Devon is a different fort."
     }
   ]
 }

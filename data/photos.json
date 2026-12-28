@@ -2634,6 +2634,23 @@
     "narrowWidth": 600,
     "narrowHeight": 450
   },
+  "en3978-dolebury-camp": {
+    "id": "EN3978",
+    "source": "wikidata",
+    "page": "https://commons.wikimedia.org/wiki/File:Doleburyhillfort.jpg",
+    "file": "https://upload.wikimedia.org/wikipedia/commons/9/9f/Doleburyhillfort.jpg",
+    "author": "John Thorn",
+    "licence": "CC BY-SA 2.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by-sa/2.0/",
+    "via": "Wikimedia Commons",
+    "title": "Doleburyhillfort",
+    "match": "p18",
+    "metres": 177,
+    "wideWidth": 640,
+    "wideHeight": 480,
+    "narrowWidth": 320,
+    "narrowHeight": 240
+  },
   "en3986-cadbury-camp-tickenham": {
     "id": "EN3986",
     "source": "wikidata",
