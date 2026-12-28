@@ -71,6 +71,7 @@ PROMOTED_CODES = (
     "EN0397",  # Rybury Camp
     "SC0176",  # Crammag Head
     "EN3352",  # Hembury, Payhembury
+    "EN3978",  # Dolebury Camp
 )
 
 # Link text where the Atlas name is shared, or is one of several forts
